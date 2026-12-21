@@ -19,7 +19,7 @@ from typing import Awaitable, Callable
 from .agent import AgentFailed, LearningAgent
 from .browser import BrowserSession, Found, NotFoundOnSite, SearchStepError, StepError
 from .config import Settings
-from .downloader import Cancelled, NotAFile, download_ytdlp, fetch, ytdlp_supports
+from .downloader import Cancelled, NotAFile, download_ytdlp, fetch, safe_name, ytdlp_supports
 from .recipes import (Recipe, RecipeStore, domain_of, download_episode, download_title, open_title, page_is_series,
                       search_is_healthy)
 from .request import Episode, Request, SeasonOption, Selection, compact, parse_request, season_of
@@ -87,6 +87,22 @@ def clean_title(t: str) -> str:
     t = re.sub(r"^\s*(download|watch)\s+", "", t or "", flags=re.I)
     t = re.split(r"\s+[-|–]\s+(?=[^-|–]*$)", t)[0] if " - " in t and t.lower().count("download") else t
     return t.strip()[:120]
+
+
+def show_name(site_title: str, fallback: str = "") -> str:
+    """Folder name for a series: the show's title without season/episode/status decorations.
+    'Sacred Jewel S01 (Episode 6 Added) | Korean Drama' → 'Sacred Jewel'"""
+    t = clean_title(site_title or "")
+    t = re.split(r"\s+[|–]\s+|\s+-\s+(?=[^-]*$)", t)[0]          # drop "| Korean Drama", "- SiteName"
+    t = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", t)                    # (Episode 6 Added), (2023), [Complete]
+    t = re.sub(r"\bS\d{1,2}(\s*E\d{1,4})?\b|\bSeason\s*\d+\b|\bEpisodes?\s*\d+([-–]\d+)?\b"
+               r"|\b(complete|completed|added|tv series|k-?drama|c-?drama)\b", " ", t, flags=re.I)
+    t = re.sub(r"\s+", " ", t).strip(" -_.:|,")
+    if not t:
+        t = fallback.strip()
+        if t and t == t.lower():
+            t = t.title()  # user typed 'sacred jewel' → 'Sacred Jewel'
+    return t or "Series"
 
 
 class JobManager:
@@ -273,8 +289,12 @@ class JobManager:
             if not is_series:
                 if not recipe.download:
                     raise NeedsLearning("this title is a film but the recipe has no film download steps", title_url)
+                async def film_once():
+                    if session.page.url != title_url:
+                        await session.goto(title_url)
+                    return await download_title(session, recipe, log, title)
                 try:
-                    found = await download_title(session, recipe, log, title)
+                    found = await self._with_retry(film_once, log)
                 except StepError as e:
                     raise NeedsLearning(f"film download failed ({str(e)[:160]})", title_url, broken=True)
                 log(f"🎯 Resolved: {found.describe()}")
@@ -290,7 +310,9 @@ class JobManager:
                 raise NeedsLearning("this title is a series but the recipe doesn't know how to list episodes", title_url)
             if not eps:
                 raise NeedsLearning("the episode selector found no episodes on the series page", title_url, broken=True)
-            chosen, missing, series_url = await self._choose_episodes(job, session, recipe, req, eps, candidates, log)
+            chosen, missing, series_url, show, page_season = await self._choose_episodes(
+                job, session, recipe, req, eps, candidates, log)
+            show_dir = dest / safe_name(show, "Series")  # each series gets its own folder; films stay together
             total = len(chosen)
             failures = []
             for i, ep in enumerate(chosen):
@@ -299,19 +321,21 @@ class JobManager:
                 label = f"S{ep.season:02d}E{ep.number:02d}" if ep.season and ep.number else f"Episode {ep.number}"
                 self._update(job, status="downloading", message=f"{label} ({i + 1} of {total})", done_bytes=0, total_bytes=None)
                 try:
-                    found = await download_episode(session, recipe, ep, log, series_url)
+                    found = await self._with_retry(lambda: download_episode(session, recipe, ep, log, series_url), log)
                 except StepError as e:
                     if i == 0 and not job.files:
                         raise NeedsLearning(f"episode download failed ({str(e)[:160]})", series_url, broken=True)
                     log(f"⚠️  {label}: {e}")
                     failures.append(label)
                     continue
-                name = f"{title or 'episode'} {label}"
-                path = await self._fetch(job, s, session, found, dest, name, log, cancel,
+                name = f"{show} {label}"
+                season = ep.season or page_season
+                ep_dir = show_dir / f"Season {season:02d}" if season else show_dir
+                path = await self._fetch(job, s, session, found, ep_dir, name, log, cancel,
                                          redo=lambda ss, ep=ep: download_episode(ss, recipe, ep, log, series_url))
                 job.files.append(str(path))
                 log(f"🎉 {label} saved to {path}")
-            msg = f"Saved {len(job.files)} episode(s) to {dest}"
+            msg = f"Saved {len(job.files)} episode(s) to {show_dir}"
             if missing:
                 msg += f" · not on site: episode {compact(missing)}"
             if failures:
@@ -321,9 +345,22 @@ class JobManager:
         finally:
             await session.close()
 
+    @staticmethod
+    async def _with_retry(attempt: Callable[[], Awaitable[Found]], log) -> Found:
+        """Sites and file hosts are flaky (slow pages, busy servers). Try twice before
+        concluding that the recipe is broken - re-learning costs AI calls."""
+        try:
+            return await attempt()
+        except StepError as e:
+            log(f"↻ {str(e)[:150]} - retrying once")
+            await asyncio.sleep(3)
+            return await attempt()
+
     # ------------------------------------------------------------------ series helpers
     async def _choose_episodes(self, job: Job, session: BrowserSession, recipe: Recipe, req: Request | None,
-                               eps: list[Episode], candidates: list[dict], log) -> tuple[list[Episode], list[int], str]:
+                               eps: list[Episode], candidates: list[dict], log
+                               ) -> tuple[list[Episode], list[int], str, str, int | None]:
+        """Returns (chosen episodes, missing numbers, series page URL, show name, season of the page)."""
         note = ""
         while True:
             series_url = session.page.url
@@ -331,6 +368,7 @@ class JobManager:
             page_season = season_of(page_title) or next((e.season for e in eps if e.season), None)
             avail = {e.number: e for e in eps if e.number is not None}
             seasons = season_options(candidates, series_url)
+            picked = next((c["text"] for c in candidates if c["href"].rstrip("/") == series_url.rstrip("/")), page_title)
 
             wrong_season = bool(req and req.season and page_season and page_season != req.season)
             if wrong_season and not note:
@@ -346,7 +384,6 @@ class JobManager:
                 elif req.all_episodes:
                     nums = sorted(avail)
             if nums is None:
-                picked = next((c["text"] for c in candidates if c["href"].rstrip("/") == series_url.rstrip("/")), page_title)
                 q = {"title": clean_title(picked) or (req.title if req else ""),
                      "season": page_season, "url": series_url, "note": note,
                      "episodes": [e.to_dict() for e in eps],
@@ -373,7 +410,7 @@ class JobManager:
                 raise NotFoundOnSite(f"episode(s) {compact(missing)} not available - the site has {compact(sorted(avail))}")
             job.selection = nums
             log(f"📺 Downloading episode(s) {compact([e.number for e in chosen])}")
-            return chosen, missing, series_url
+            return chosen, missing, series_url, show_name(picked, req.title if req else ""), page_season
 
     async def _ask(self, job: Job, question: dict) -> Selection:
         fut = asyncio.get_running_loop().create_future()

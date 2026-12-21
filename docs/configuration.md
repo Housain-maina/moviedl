@@ -15,7 +15,7 @@ the data folder and shared by the desktop app, web app and terminal.
 | Send screenshots (`vision`) | `true` | Send page screenshots while learning. Vision models only. |
 | Effort (`effort`) | `high` | Claude only: `low`, `medium`, `high`, `xhigh`, `max`, or empty for the model default. |
 | Max agent steps (`max_agent_steps`) | `60` | Limit on actions per learning run. |
-| Download folder (`download_dir`) | `~/Downloads/MovieDL` | Where files are saved. Created if missing. |
+| Download folder (`download_dir`) | `~/Downloads/MovieDL` | Where files are saved. Created if missing. Films go directly in it; each series goes in `<Show>/Season NN/` ([details](user-guide.md#where-files-are-saved)). |
 | Quality preference (`quality_preference`) | `highest available quality` | Free text passed to the agent when a site offers several versions. |
 | Browser (`browser_channel`) | bundled Chromium | `""` = bundled Chromium, `chrome` = your installed Google Chrome, `msedge` = Microsoft Edge. Using an installed browser skips the 150 MB engine download. |
 | Parallel downloads (`max_parallel_jobs`) | `2` | Jobs running at once; the rest queue. Takes effect after a restart. |

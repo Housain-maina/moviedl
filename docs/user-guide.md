@@ -86,6 +86,27 @@ A waiting job gives up after one hour without an answer.
 - **File names** come from the site, usually including `S01E03`. Episodes are downloaded one at a
   time; the job shows `S01E03 (2 of 4)`.
 
+### Where files are saved
+
+Films go straight into your download folder. Each **series gets its own folder**, with one
+sub-folder per season, the layout Plex, Jellyfin and Kodi expect:
+
+```
+~/Downloads/MovieDL/
+├── Mouse.(THENKIRI.COM).2026.WEBRip.mkv          ← films stay together
+├── The.Cat.In.The.Hat.2026.mkv
+├── Sacred Jewel/
+│   └── Season 01/
+│       ├── Sacred.Jewel.S01E01.(THENKIRI.COM).mkv
+│       └── Sacred.Jewel.S01E02.(THENKIRI.COM).mkv
+└── Mouse/                                        ← site gave no season number
+    └── Mouse.E01.(NKIRI.COM).mkv
+```
+
+The folder name is the show's title as the site lists it, cleaned of extras such as `S01`,
+`(Episode 6 Added)` or `| Korean Drama`. Characters that aren't allowed in file names are
+replaced; `Sound: Track` becomes `Sound - Track`.
+
 ## The catalogue (Sites tab)
 
 The catalogue is the list of sites searched when you type a name.

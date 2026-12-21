@@ -70,6 +70,8 @@ When the title turns out to be a series, MovieDL never just grabs one episode:
   you pick, instead of quietly downloading the wrong one.
 - "Mouse series" (or "drama", "show", "k-drama") means you want the series, not a film with the same
   name.
+- Each series is saved in its own folder, `<Show>/Season 01/`; films stay together in the download
+  folder.
 
 ## Recipes: the saved learning
 

@@ -285,6 +285,16 @@ class BrowserSession:
             pass
         await asyncio.sleep(0.8)
 
+    async def _present(self, selector: str, timeout: float = 10) -> int:
+        """Wait (up to `timeout` s) for `selector` to exist - pages often finish rendering after
+        'domcontentloaded'. Returns how many elements match (0 if it never appeared)."""
+        loc = self.page.locator(selector)
+        try:
+            await loc.first.wait_for(state="attached", timeout=int(timeout * 1000))
+        except PWError:
+            return 0
+        return await loc.count()
+
     async def snapshot(self, max_elements: int = 140) -> dict:
         try:
             return await self.page.evaluate(SNAPSHOT_JS, max_elements)
@@ -329,7 +339,7 @@ class BrowserSession:
         msgs = []
         for attempt in range(attempts):
             loc = page.locator(selector)
-            count = await loc.count()
+            count = await self._present(selector)
             if count == 0:
                 raise StepError(f"No element matches selector {selector!r} on {page.url}")
             target = loc.nth(min(nth, count - 1))
@@ -376,7 +386,7 @@ class BrowserSession:
 
     async def follow(self, selector: str, nth: int = 0, attr: str = "href") -> str:
         loc = self.page.locator(selector)
-        if await loc.count() == 0:
+        if await self._present(selector) == 0:
             raise StepError(f"No element matches {selector!r}")
         href = await loc.nth(nth).get_attribute(attr)
         if not href or href.startswith("javascript"):
@@ -385,7 +395,7 @@ class BrowserSession:
 
     async def fill(self, selector: str, text: str) -> str:
         loc = self.page.locator(selector)
-        if await loc.count() == 0:
+        if await self._present(selector) == 0:
             raise StepError(f"No element matches {selector!r}")
         await loc.first.fill(text, timeout=10000)
         return f"Filled {selector!r}"
@@ -403,6 +413,7 @@ class BrowserSession:
                    attr: str = "href") -> str:
         """Choose the element under `selector` whose text best matches the film title, and open it."""
         loc = self.page.locator(selector)
+        await self._present(selector, timeout=8)
         items = await loc.evaluate_all(
             "(els, attr) => els.map((e, i) => ({i, text: (e.innerText || e.getAttribute('title') || '').replace(/\\s+/g,' ').trim(), href: e.getAttribute(attr) || (e.closest('a') && e.closest('a').getAttribute('href')) || ''}))",
             attr)

@@ -26,6 +26,7 @@ class Cancelled(Exception):
 
 def safe_name(name: str, fallback: str = "film") -> str:
     name = up.unquote(name or "").strip().replace("\x00", "")
+    name = re.sub(r"\s*:\s+", " - ", name)  # "Sound: Track" → "Sound - Track" (':' is illegal on Windows)
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip(" .")
     return (name or fallback)[:180]
 

@@ -129,11 +129,18 @@ Episodes are listed and numbered from the link text, URL or surrounding text (`S
 - Episodes you named are used directly; ones not on the page are reported as missing.
 - Otherwise the job **asks** (status `WAITING`), offering the episodes and any other seasons found
   in the search results.
-- For each chosen episode: open its link, run **episode_download**, fetch the file.
+- For each chosen episode: open its link, run **episode_download**, fetch the file into
+  `<download folder>/<Show>/Season NN/`.
 
 Your answer is remembered for the job, so if a re-learn happens part-way, you aren't asked again.
 
-### 5. Self-healing: learning only what's missing
+### 5. Retry before re-learning
+
+Sites and file hosts are often slow or flaky. Actions wait up to 10 seconds for their element to
+appear, and a failed film or episode download is retried once before MovieDL decides the recipe is
+broken. Re-learning costs AI calls, so it only happens for failures that repeat.
+
+### 6. Self-healing: learning only what's missing
 
 Every failure is mapped to the part that needs (re)learning:
 
