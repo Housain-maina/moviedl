@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MovieDL</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">▶</span> MovieDL <small>self-learning downloader</small></div>
+  <nav>
+    <button data-tab="download" class="active">Download</button>
+    <button data-tab="sites">Sites</button>
+    <button data-tab="recipes">Recipes</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+</header>
+
+<main>
+  <!-- DOWNLOAD -->
+  <section id="tab-download" class="tab active">
+    <form id="get-form" class="card hero">
+      <label for="get-input">Film name or link</label>
+      <div class="row">
+        <input id="get-input" placeholder="e.g.  The Cat in the Hat 2026  ·  Sacred Jewel S01E03  ·  Mouse series  ·  https://site.com/film-page" autocomplete="off" required>
+        <select id="get-site" title="Which site to use"><option value="">All sites in catalogue</option></select>
+        <button class="primary" type="submit">Get it</button>
+      </div>
+      <p class="hint">Series: add a season/episodes (<code>S01E03</code>, <code>season 2 episodes 1-4</code>, <code>season 1 complete</code>), or just the name and you'll be asked which episodes. Known sites replay their saved recipe instantly; new or changed sites are learned once by the AI agent.</p>
+    </form>
+    <div id="key-warning" class="card warn hidden">No AI model configured yet. Learning new sites needs one; set it in <a href="#" data-goto="settings">Settings</a>. Already-learned sites work without it.</div>
+    <div id="jobs"></div>
+    <p id="no-jobs" class="empty">No downloads yet.</p>
+  </section>
+
+  <!-- SITES -->
+  <section id="tab-sites" class="tab">
+    <div class="card">
+      <h2>Catalogue</h2>
+      <p class="hint">When you search by name, these sites are tried in order until one has the film.</p>
+      <form id="site-form" class="row">
+        <input id="site-input" placeholder="https://example-films.com" required>
+        <button class="primary" type="submit">Add site</button>
+      </form>
+      <ul id="sites" class="list"></ul>
+    </div>
+  </section>
+
+  <!-- RECIPES -->
+  <section id="tab-recipes" class="tab">
+    <div class="card">
+      <h2>Learned recipes</h2>
+      <p class="hint">What the agent learned about each site. These run deterministically, with no AI involved. Edit one by hand, or delete it to force re-learning.</p>
+      <div id="recipes"></div>
+      <p id="no-recipes" class="empty">Nothing learned yet.</p>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="tab-settings" class="tab">
+    <form id="settings-form" class="card">
+      <h2>AI model</h2>
+      <p class="hint">Any LLM works: Claude natively, or anything OpenAI-compatible, including local open-source models in Ollama, LM Studio, vLLM or llama.cpp.</p>
+      <div class="grid">
+        <label>Provider<select name="provider" id="provider"></select></label>
+        <label>Model<input name="model" id="model" placeholder="model name"></label>
+        <label>Base URL<input name="base_url" id="base_url" placeholder="provider default"></label>
+        <label>API key<input name="api_key" id="api_key" type="password" placeholder="leave blank to keep" autocomplete="off"></label>
+        <label>Tool mode
+          <select name="tool_mode"><option value="native">native tool calling</option><option value="json">JSON in text (for models without tool support)</option></select>
+        </label>
+        <label>Effort (Claude)
+          <select name="effort"><option value="">default</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select>
+        </label>
+        <label class="check"><input type="checkbox" name="vision"> Send screenshots (vision model)</label>
+        <label>Max agent steps<input name="max_agent_steps" type="number" min="10" max="200"></label>
+      </div>
+      <h2>Downloads &amp; browser</h2>
+      <div class="grid">
+        <label>Download folder<input name="download_dir"></label>
+        <label>Quality preference<input name="quality_preference"></label>
+        <label>Browser
+          <select name="browser_channel"><option value="">Bundled Chromium</option><option value="chrome">Installed Google Chrome</option><option value="msedge">Installed Microsoft Edge</option></select>
+        </label>
+        <label>Parallel downloads<input name="max_parallel_jobs" type="number" min="1" max="8"></label>
+        <label class="check"><input type="checkbox" name="show_browser"> Show the browser while it works</label>
+      </div>
+      <div class="row end"><span id="settings-saved" class="hint"></span><button class="primary" type="submit">Save</button></div>
+    </form>
+  </section>
+</main>
+
+<template id="job-tpl">
+  <div class="card job">
+    <div class="job-head">
+      <div><div class="job-title"></div><div class="job-msg"></div></div>
+      <div class="job-actions"><span class="badge"></span>
+        <button class="ghost act-log">Log</button><button class="ghost act-cancel">Cancel</button><button class="ghost act-remove">✕</button></div>
+    </div>
+    <div class="question hidden"></div>
+    <div class="bar"><div></div></div>
+    <div class="job-stats"></div>
+    <pre class="log hidden"></pre>
+  </div>
+</template>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
